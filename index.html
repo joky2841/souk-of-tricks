@@ -1839,9 +1839,26 @@ input[type="text"]:focus { border-color: var(--turq); outline: none; box-shadow:
   }
   // Peer constructor throws when WebRTC is missing/blocked (e.g. an in-app
   // preview webview). Surface that as 'incompatible', not a generic error.
+  // Explicit ICE servers: PeerJS defaults alone failed to connect a phone
+  // guest to a laptop host on the same Wi-Fi (2026-12-18, join timed out).
+  // Keep PeerJS's own STUN/TURN and add Google/Cloudflare STUN plus the
+  // Open Relay Project free TURN on ports 80/443 (UDP, TCP and TLS), which
+  // passes networks that block the usual TURN port 3478. Direct paths are
+  // still preferred by ICE; TURN is only a relay fallback.
+  var ICE_SERVERS = [
+    { urls: 'stun:stun.l.google.com:19302' },
+    { urls: 'stun:stun1.l.google.com:19302' },
+    { urls: 'stun:stun.cloudflare.com:3478' },
+    { urls: 'turn:0.peerjs.com:3478', username: 'peerjs', credential: 'peerjsp' },
+    { urls: 'turn:openrelay.metered.ca:80', username: 'openrelayproject', credential: 'openrelayproject' },
+    { urls: 'turn:openrelay.metered.ca:443', username: 'openrelayproject', credential: 'openrelayproject' },
+    { urls: 'turn:openrelay.metered.ca:443?transport=tcp', username: 'openrelayproject', credential: 'openrelayproject' },
+    { urls: 'turns:openrelay.metered.ca:443?transport=tcp', username: 'openrelayproject', credential: 'openrelayproject' }
+  ];
   function makePeer(Peer, id) {
+    var opts = { debug: 0, config: { iceServers: ICE_SERVERS } };
     try {
-      return id === undefined ? new Peer(undefined, { debug: 0 }) : new Peer(id, { debug: 0 });
+      return id === undefined ? new Peer(undefined, opts) : new Peer(id, opts);
     } catch (e) {
       throw netErr('incompatible', 'constructor');
     }
