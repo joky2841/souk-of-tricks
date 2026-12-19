@@ -609,7 +609,9 @@ input[type="text"]:focus { border-color: var(--turq); outline: none; box-shadow:
     return {
       players: players,
       deck: deck,
-      turn: 0,
+      // Random starting player (Mohamed, 2026-12-19): the host/seat 0
+      // must not always play first. Callers also shuffle seat order.
+      turn: Math.min(players.length - 1, Math.floor(rng() * players.length)),
       phase: 'declare',
       pending: null,
       log: [],
@@ -2478,6 +2480,15 @@ input[type="text"]:focus { border-color: var(--turq); outline: none; box-shadow:
     }
     return n;
   }
+  // Random seat order each game so the host does not always sit/play first.
+  function shuffled(arr) {
+    const a = arr.slice();
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const t = a[i]; a[i] = a[j]; a[j] = t;
+    }
+    return a;
+  }
   function cleanName(x) {
     return String(x || '').replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, '').trim().slice(0, 14);
   }
@@ -2594,7 +2605,7 @@ input[type="text"]:focus { border-color: var(--turq); outline: none; box-shadow:
     }
     App.mode = 'local';
     resetFx();
-    App.st = E.newGame(names);
+    App.st = E.newGame(shuffled(names));
     App.viewer = null;
     resetSel();
     localAfter();
@@ -2783,7 +2794,7 @@ input[type="text"]:focus { border-color: var(--turq); outline: none; box-shadow:
   function overPanel() {
     const kids = [];
     if (App.mode === 'local') {
-      kids.push(el('button', { class: 'btn primary', type: 'button', onclick: () => { resetFx(); App.st = E.newGame(App.st.players.map((p) => p.name)); App.viewer = null; localAfter(); } }, s('newSame')));
+      kids.push(el('button', { class: 'btn primary', type: 'button', onclick: () => { resetFx(); App.st = E.newGame(shuffled(App.st.players.map((p) => p.name))); App.viewer = null; localAfter(); } }, s('newSame')));
       kids.push(el('button', { class: 'btn', type: 'button', onclick: exitToMenu }, s('menu')));
     } else if (App.isHost) {
       kids.push(el('button', { class: 'btn primary', type: 'button', onclick: hostStart }, s('newGame')));
@@ -2997,8 +3008,9 @@ input[type="text"]:focus { border-color: var(--turq); outline: none; box-shadow:
   }
   function hostStart() {
     if (!App.isHost || !App.net) return;
-    const order = App.net.lockRoster(); // connected players, host first; later joins rejected
-    if (order.length < 2) { toast(s('needPlayer')); return; }
+    const roster = App.net.lockRoster(); // connected players, host first; later joins rejected
+    if (roster.length < 2) { toast(s('needPlayer')); return; }
+    const order = shuffled(roster); // random seat order; host is not always first
     const names = [];
     App.peerToPid = {};
     order.forEach((p, i) => {
@@ -3006,8 +3018,8 @@ input[type="text"]:focus { border-color: var(--turq); outline: none; box-shadow:
       while (names.includes(nme)) nme += ' ' + (i + 1);
       names.push(nme);
       App.peerToPid[p.key] = i;
+      if (p.host) App.myPid = i;
     });
-    App.myPid = 0;
     App.disconnected = new Set();
     App.connLost = false;
     resetFx();
