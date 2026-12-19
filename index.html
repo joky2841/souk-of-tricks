@@ -1856,55 +1856,29 @@ input[type="text"]:focus { border-color: var(--turq); outline: none; box-shadow:
   // must be listed here or they are silently lost. Do NOT point TURN at the
   // signalling host (no TURN there) or revive the retired Metered Open Relay
   // static credentials (that host now blackholes and only stalls ICE).
-  // A relay on port 443
-  // still needs a real account (e.g. Metered free tier) - see ONLINE.md.
   // Direct paths are preferred by ICE; TURN is only a relay fallback.
+  // Metered dedicated TURN credential (souk-of-tricks-game, created
+  // 2026-12-19 on Mohamed's free account; relays on 80/443 UDP+TCP+TLS for
+  // networks that block PeerJS's 3478 relay, e.g. his phone). Scoped to
+  // TURN quota only and revocable in the Metered dashboard; it ships in
+  // the public page by design. Do NOT replace it with the account secret
+  // key, which Metered warns must never be exposed in a front-end.
+  var METERED_USER = 'a37df20993783f39d4aaa52a';
+  var METERED_CRED = 'WWePh7rex8079Rbp';
   var ICE_SERVERS = [
+    { urls: 'stun:stun.relay.metered.ca:80' },
     { urls: 'stun:stun.l.google.com:19302' },
     { urls: 'stun:stun1.l.google.com:19302' },
     { urls: 'stun:stun.cloudflare.com:3478' },
+    { urls: 'turn:global.relay.metered.ca:80', username: METERED_USER, credential: METERED_CRED },
+    { urls: 'turn:global.relay.metered.ca:80?transport=tcp', username: METERED_USER, credential: METERED_CRED },
+    { urls: 'turn:global.relay.metered.ca:443', username: METERED_USER, credential: METERED_CRED },
+    { urls: 'turns:global.relay.metered.ca:443?transport=tcp', username: METERED_USER, credential: METERED_CRED },
     { urls: ['turn:eu-0.turn.peerjs.com:3478', 'turn:us-0.turn.peerjs.com:3478'],
       username: 'peerjs', credential: 'peerjsp' }
   ];
-  // Metered Open Relay (free account): relays on ports 80/443, which phone
-  // networks that block PeerJS's 3478 relay still allow. Fill in app/apiKey
-  // once the account exists; until then this is inert and ICE_SERVERS above
-  // is used as-is. The key ships in the public page by Metered's own
-  // frontend pattern (credentials are fetched at connect time); rotate it
-  // in the Metered dashboard if the quota is ever abused.
-  var METERED = { app: '', apiKey: '' };
-  var iceCache = null;
-  var iceCacheKey = '';
-  // Resolves to the ICE list to use: Metered's servers first (443 relay),
-  // PeerJS's kept as fallback. Any failure (no account yet, fetch error,
-  // slow API) falls back to ICE_SERVERS within 4s so joining never hangs
-  // on the credential fetch.
-  function fetchIceServers(opts) {
-    var m = (opts && opts.metered) || METERED;
-    var fetchFn = (opts && opts.fetchFn) ||
-      (typeof fetch === 'function' ? fetch : null);
-    if (!m || !m.app || !m.apiKey || !fetchFn) return Promise.resolve(ICE_SERVERS);
-    var key = m.app + '|' + m.apiKey;
-    if (iceCache && iceCacheKey === key) return iceCache;
-    var url = 'https://' + m.app + '.metered.live/api/v1/turn/credentials?apiKey=' +
-      encodeURIComponent(m.apiKey);
-    var fetched = fetchFn(url).then(function (r) {
-      if (!r || !r.ok) throw new Error('metered http');
-      return r.json();
-    }).then(function (list) {
-      if (!Array.isArray(list)) throw new Error('metered shape');
-      var valid = list.filter(function (s) { return s && s.urls; });
-      if (!valid.length) throw new Error('metered empty');
-      return valid.concat(ICE_SERVERS);
-    }).catch(function () { return ICE_SERVERS; });
-    var timer = null;
-    var timed = new Promise(function (res) {
-      timer = setTimeout(function () { res(ICE_SERVERS); }, 4000);
-    });
-    fetched.then(function () { clearTimeout(timer); });
-    iceCacheKey = key;
-    iceCache = Promise.race([fetched, timed]);
-    return iceCache;
+  function fetchIceServers() {
+    return Promise.resolve(ICE_SERVERS);
   }
   function makePeer(Peer, id, iceServers) {
     var opts = { debug: 0, config: { iceServers: iceServers || ICE_SERVERS } };
